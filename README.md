@@ -16,6 +16,7 @@ python code_outline.py app.py --symbol Foo.bar    # 메서드
 python code_outline.py src/ --callers save        # 이 이름을 부르거나 참조하는 곳(.py)
 python code_outline.py app.py --callees main      # 이 함수 본문이 부르는 이름
 python code_outline.py --self-test                # 자가검사
+python code_outline.py --version                  # 버전 출력
 ```
 
 ## 왜
@@ -40,6 +41,7 @@ python code_outline.py app.py --symbol Foo.bar    # Numbered source lines for a 
 python code_outline.py src/ --callers save        # Python calls and references to a name
 python code_outline.py app.py --callees main      # Names called from a Python function
 python code_outline.py --self-test                # Run the built-in self-test
+python code_outline.py --version                  # Print the tool version
 ```
 
 Issues and pull requests are welcome. Please include self-test cases when adding language support. Licensed under MIT.

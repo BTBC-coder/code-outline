@@ -14,6 +14,9 @@ import tempfile
 from pathlib import Path
 
 
+__version__ = "0.1.0"
+
+
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 except Exception:
@@ -357,6 +360,9 @@ def self_test() -> int:
                 assert condition, label
                 checks += 1
 
+            version = run("--version")
+            check(version.returncode == 0 and version.stdout.strip() == f"code-outline {__version__}"
+                  and not version.stderr, "경로 없이 버전 출력")
             outline = run(py)
             check(outline.returncode == 0, "Python 목차 종료코드")
             check("   1  def alpha(a, b=1):" in outline.stdout, "첫 함수 이름·줄번호·시그니처")
@@ -431,6 +437,7 @@ def self_test() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="코드 목차 또는 지정한 심볼의 본문을 읽는다")
+    parser.add_argument("--version", action="version", version=f"code-outline {__version__}", help="버전 출력")
     parser.add_argument("path", nargs="?", help=".py, .js, .ts, .html 파일")
     parser.add_argument("--symbol", help="본문을 볼 함수·클래스 이름 (메서드는 클래스.메서드)")
     relations = parser.add_mutually_exclusive_group()
