@@ -114,18 +114,43 @@ def _js_entries(lines: list[str]) -> list[dict]:
     return entries
 
 
+_RUST_DECL = re.compile(r"^[ \t]*(?:pub[ \t]+)?fn[ \t]+(?P<name>(?:r#)?[^\W\d]\w*)[ \t]*\([^{}\r\n]*\)[^{}\r\n]*\{")
+
+
+def _rust_entries(lines: list[str]) -> list[dict]:
+    entries = []
+    for number, line in enumerate(lines, 1):
+        match = _RUST_DECL.match(line)
+        if not match:
+            continue
+        entries.append({
+            "name": match["name"],
+            "line": number,
+            "signature": line[:match.end()].strip(),
+            "docstring_first_line": None,
+            "end_line": _brace_end(lines, number - 1, match.end() - 1),
+            "kind": "function",
+        })
+    return entries
+
+
 def _load(path: Path) -> tuple[list[str], list[dict]]:
     if not path.is_file():
         raise OutlineError(f"파일이 없습니다: {path}")
     suffix = path.suffix.lower()
-    if suffix not in {".py", ".js", ".ts", ".html"}:
+    if suffix not in {".py", ".js", ".ts", ".html", ".rs"}:
         raise OutlineError(f"지원하지 않음: {suffix or '(확장자 없음)'}")
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         raise OutlineError(f"파일을 읽을 수 없습니다: {path} — {exc}") from None
     lines = source.splitlines(keepends=True)
-    entries = _python_entries(source) if suffix == ".py" else _js_entries(lines)
+    if suffix == ".py":
+        entries = _python_entries(source)
+    elif suffix == ".rs":
+        entries = _rust_entries(lines)
+    else:
+        entries = _js_entries(lines)
     return lines, entries
 
 
@@ -383,6 +408,18 @@ def self_test() -> int:
             check(failed_end.returncode != 0 and "본문 끝을 못 찾음" in failed_end.stderr and not failed_end.stdout, "JS 본문 끝 찾기 실패")
             duplicates = run(duplicate, "--symbol", "same")
             check(duplicates.returncode != 0 and "1줄" in duplicates.stderr and "3줄" in duplicates.stderr, "중복 심볼 줄번호 안내")
+            sample = root / "sample.rs"
+            sample.write_text("pub fn first(x: i32) -> i32 {\n    x\n}\nfn second() {}\nfn generic<T>(v: T) {}\n", encoding="utf-8")
+            declarations = run(sample, "--json")
+            check(declarations.returncode == 0
+                  and [(e["name"], e["line"]) for e in json.loads(declarations.stdout)] == [("first", 1), ("second", 4)],
+                  "Rust 함수 목차·줄번호")
+            first = run(sample, "--symbol", "first")
+            check(first.returncode == 0 and first.stdout.splitlines() == ["    1  pub fn first(x: i32) -> i32 {", "    2      x", "    3  }"],
+                  "Rust 첫 함수 본문")
+            second_fn = run(sample, "--symbol", "second")
+            check(second_fn.returncode == 0 and second_fn.stdout.splitlines() == ["    4  fn second() {}"],
+                  "Rust 둘째 함수 본문")
             unsupported = root / "note.txt"
             unsupported.write_text("text", encoding="utf-8")
             unsupported_result = run(unsupported)
@@ -431,7 +468,7 @@ def self_test() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="코드 목차 또는 지정한 심볼의 본문을 읽는다")
-    parser.add_argument("path", nargs="?", help=".py, .js, .ts, .html 파일")
+    parser.add_argument("path", nargs="?", help=".py, .js, .ts, .html, .rs 파일")
     parser.add_argument("--symbol", help="본문을 볼 함수·클래스 이름 (메서드는 클래스.메서드)")
     relations = parser.add_mutually_exclusive_group()
     relations.add_argument("--callers", metavar="NAME", help="이 이름을 호출하거나 참조하는 곳")
