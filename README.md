@@ -4,7 +4,9 @@ AI 코딩 도구(Claude Code·Codex 등)에 코드 파일을 **통째로 넘기�
 목차와 필요한 함수 본문만 뽑아 넘겨 문맥(토큰)을 아끼는 작은 도구입니다.
 파이썬 표준 라이브러리만 씁니다.
 
-지원: `.py` · `.js` · `.ts` · `.html`
+지원: `.py` · `.js` · `.ts` · `.html` · `.go`
+
+Go는 여는 중괄호까지 한 줄에 있는 일반 함수를 지원합니다. 메서드, 제네릭, 여러 줄 선언은 범위 밖입니다.
 
 ## 쓰는 법
 
@@ -30,7 +32,10 @@ MIT
 
 ## English
 
-`code-outline` gives AI coding agents a file outline, then the source of only the symbol they need. This can save context compared with sending entire files. It uses only the Python standard library and currently outlines `.py`, `.js`, `.ts`, and `.html` files. Call relationships are available for Python files.
+`code-outline` gives AI coding agents a file outline, then the source of only the symbol they need. This can save context compared with sending entire files. It uses only the Python standard library and currently outlines `.py`, `.js`, `.ts`, `.html`, and `.go` files. Call relationships are available for Python files.
+
+Go support covers ordinary functions whose opening brace is on the declaration line. Methods, generics, and multiline signatures are outside this scope.
+Braces inside strings and comments can affect the detected body boundary.
 
 ```bash
 python code_outline.py app.py                     # Outline: functions, classes, first docstring line, line numbers
