@@ -11,6 +11,7 @@ AI 코딩 도구(Claude Code·Codex 등)에 코드 파일을 **통째로 넘기�
 ```bash
 python code_outline.py app.py                     # 목차(함수·클래스·첫 줄 설명, 줄 번호)
 python code_outline.py app.py --json              # 기계용 목차
+python code_outline.py app.py --depth 1           # 클래스 메서드를 뺀 Python 목차 (기본 2)
 python code_outline.py app.py --symbol main       # 그 함수 원문 줄만
 python code_outline.py app.py --symbol Foo.bar    # 메서드
 python code_outline.py src/ --callers save        # 이 이름을 부르거나 참조하는 곳(.py)
@@ -35,6 +36,7 @@ MIT
 ```bash
 python code_outline.py app.py                     # Outline: functions, classes, first docstring line, line numbers
 python code_outline.py app.py --json              # Machine-readable outline
+python code_outline.py app.py --depth 1           # Python outline without methods (default: 2)
 python code_outline.py app.py --symbol main       # Numbered source lines for a function or class
 python code_outline.py app.py --symbol Foo.bar    # Numbered source lines for a method
 python code_outline.py src/ --callers save        # Python calls and references to a name

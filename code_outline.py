@@ -44,7 +44,7 @@ def _py_signature(node: ast.AST) -> str:
     return result + ":"
 
 
-def _python_entries(source: str) -> list[dict]:
+def _python_entries(source: str, depth: int = 2) -> list[dict]:
     try:
         tree = ast.parse(source)
     except SyntaxError as exc:
@@ -54,7 +54,7 @@ def _python_entries(source: str) -> list[dict]:
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             continue
         entries.append(_py_entry(node, node.name))
-        if isinstance(node, ast.ClassDef):
+        if depth == 2 and isinstance(node, ast.ClassDef):
             for method in node.body:
                 if isinstance(method, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     entries.append(_py_entry(method, f"{node.name}.{method.name}"))
@@ -114,7 +114,7 @@ def _js_entries(lines: list[str]) -> list[dict]:
     return entries
 
 
-def _load(path: Path) -> tuple[list[str], list[dict]]:
+def _load(path: Path, depth: int = 2) -> tuple[list[str], list[dict]]:
     if not path.is_file():
         raise OutlineError(f"파일이 없습니다: {path}")
     suffix = path.suffix.lower()
@@ -125,7 +125,7 @@ def _load(path: Path) -> tuple[list[str], list[dict]]:
     except OSError as exc:
         raise OutlineError(f"파일을 읽을 수 없습니다: {path} — {exc}") from None
     lines = source.splitlines(keepends=True)
-    entries = _python_entries(source) if suffix == ".py" else _js_entries(lines)
+    entries = _python_entries(source, depth) if suffix == ".py" else _js_entries(lines)
     return lines, entries
 
 
@@ -373,6 +373,16 @@ def self_test() -> int:
             json_result = run(py, "--json")
             parsed = json.loads(json_result.stdout)
             check(json_result.returncode == 0 and parsed[0]["name"] == "alpha", "JSON 파싱")
+            shallow = run(py, "--depth", "1")
+            check(shallow.returncode == 0 and "class Box:" in shallow.stdout and "Box.open" not in shallow.stdout,
+                  "깊이 1 목차는 메서드 숨김")
+            shallow_json = run(py, "--depth", "1", "--json")
+            check(shallow_json.returncode == 0 and [item["name"] for item in json.loads(shallow_json.stdout)]
+                  == ["alpha", "beta", "gamma", "Box"], "깊이 1 JSON도 같은 항목 출력")
+            check(run(py, "--depth", "2").stdout == outline.stdout, "기본 깊이는 2")
+            check(run(py, "--depth", "1", "--symbol", "Box.close").stdout == method.stdout,
+                  "심볼 본문은 깊이와 무관")
+            check(run(py, "--depth", "0").returncode == 2, "잘못된 깊이 거부")
             syntax = run(broken)
             check(syntax.returncode != 0 and "구문 오류: 1줄" in syntax.stderr and "Traceback" not in syntax.stderr, "구문 오류 변이 시험")
             javascript = run(js)
@@ -437,6 +447,7 @@ def main(argv: list[str] | None = None) -> int:
     relations.add_argument("--callers", metavar="NAME", help="이 이름을 호출하거나 참조하는 곳")
     relations.add_argument("--callees", metavar="NAME", help="이 함수 본문에서 부르는 이름")
     parser.add_argument("--json", action="store_true", help="목차를 JSON 배열로 출력")
+    parser.add_argument("--depth", type=int, choices=(1, 2), default=2, help="Python 목차 깊이 (기본 2, 메서드 포함)")
     parser.add_argument("--self-test", action="store_true", help="임시 파일로 자체 검사")
     args = parser.parse_args(argv)
     if args.self_test:
@@ -455,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
             else:
                 print(_callees(path, args.callees, args.json))
             return 0
-        lines, entries = _load(path)
+        lines, entries = _load(path, 2 if args.symbol else args.depth)
         print(_symbol_lines(lines, entries, args.symbol) if args.symbol else _outline(path, lines, entries, args.json))
     except OutlineError as exc:
         print(f"오류: {exc}", file=sys.stderr)
