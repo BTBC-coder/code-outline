@@ -4,7 +4,10 @@ AI 코딩 도구(Claude Code·Codex 등)에 코드 파일을 **통째로 넘기�
 목차와 필요한 함수 본문만 뽑아 넘겨 문맥(토큰)을 아끼는 작은 도구입니다.
 파이썬 표준 라이브러리만 씁니다.
 
-지원: `.py` · `.js` · `.ts` · `.html`
+지원: `.py` · `.js` · `.ts` · `.html` · `.md`
+
+Markdown에서는 코드 울타리 밖의 `#` 제목을 목차로 표시합니다. `--symbol`에
+제목을 주면 다음 같은 단계 이상 제목 전까지의 본문을 출력합니다.
 
 ## 쓰는 법
 
@@ -30,7 +33,11 @@ MIT
 
 ## English
 
-`code-outline` gives AI coding agents a file outline, then the source of only the symbol they need. This can save context compared with sending entire files. It uses only the Python standard library and currently outlines `.py`, `.js`, `.ts`, and `.html` files. Call relationships are available for Python files.
+`code-outline` gives AI coding agents a file outline, then the source of only the symbol they need. This can save context compared with sending entire files. It uses only the Python standard library and currently outlines `.py`, `.js`, `.ts`, `.html`, and `.md` files. Call relationships are available for Python files.
+
+For Markdown, the outline shows `#` headings outside fenced blocks. Pass a heading
+title to `--symbol` to extract its section through the line before the next
+heading of the same or higher level.
 
 ```bash
 python code_outline.py app.py                     # Outline: functions, classes, first docstring line, line numbers

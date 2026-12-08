@@ -114,18 +114,64 @@ def _js_entries(lines: list[str]) -> list[dict]:
     return entries
 
 
+_MD_HEADING = re.compile(r"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$")
+_MD_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def _markdown_entries(lines: list[str]) -> list[dict]:
+    entries = []
+    open_sections = []
+    fence = ""
+    for number, line in enumerate(lines, 1):
+        marker = _MD_FENCE.match(line)
+        if fence:
+            if (marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence)
+                    and not line[marker.end():].strip()):
+                fence = ""
+            continue
+        if marker:
+            fence = marker[1]
+            continue
+        heading = _MD_HEADING.match(line)
+        if not heading:
+            continue
+        level = len(heading[1])
+        title = re.sub(r"[ \t]+#+$", "", heading[2]).strip()
+        if not title:
+            continue
+        while open_sections and open_sections[-1][0] >= level:
+            _, entry = open_sections.pop()
+            entry["end_line"] = number - 1
+        entry = {
+            "name": title,
+            "line": number,
+            "signature": line.strip(),
+            "docstring_first_line": None,
+            "end_line": len(lines),
+            "kind": "heading",
+        }
+        entries.append(entry)
+        open_sections.append((level, entry))
+    return entries
+
+
 def _load(path: Path) -> tuple[list[str], list[dict]]:
     if not path.is_file():
         raise OutlineError(f"파일이 없습니다: {path}")
     suffix = path.suffix.lower()
-    if suffix not in {".py", ".js", ".ts", ".html"}:
+    if suffix not in {".py", ".js", ".ts", ".html", ".md"}:
         raise OutlineError(f"지원하지 않음: {suffix or '(확장자 없음)'}")
     try:
         source = path.read_text(encoding="utf-8", errors="replace")
     except OSError as exc:
         raise OutlineError(f"파일을 읽을 수 없습니다: {path} — {exc}") from None
     lines = source.splitlines(keepends=True)
-    entries = _python_entries(source) if suffix == ".py" else _js_entries(lines)
+    if suffix == ".py":
+        entries = _python_entries(source)
+    elif suffix == ".md":
+        entries = _markdown_entries(lines)
+    else:
+        entries = _js_entries(lines)
     return lines, entries
 
 
@@ -134,7 +180,8 @@ def _public_entry(entry: dict) -> dict:
 
 
 def _find_symbol(entries: list[dict], symbol: str) -> dict:
-    matches = [entry for entry in entries if entry["name"] == symbol or entry["name"].rsplit(".", 1)[-1] == symbol]
+    matches = [entry for entry in entries if entry["name"] == symbol
+               or (entry["kind"] == "function" and entry["name"].rsplit(".", 1)[-1] == symbol)]
     if not matches:
         names = [entry["name"] for entry in entries]
         near = difflib.get_close_matches(symbol, names, n=5, cutoff=0.4)
@@ -315,7 +362,7 @@ def _outline(path: Path, lines: list[str], entries: list[dict], as_json: bool) -
     output = [f"파일: {path.name} ({len(lines)}줄)", ""]
     for entry in entries:
         signature = entry["signature"]
-        if "." in entry["name"]:
+        if entry["kind"] == "function" and "." in entry["name"]:
             signature = entry["name"] + signature[signature.find("("):]
         output.append(f"{entry['line']:>4}  {signature}")
         if entry["docstring_first_line"] is not None:
@@ -383,6 +430,25 @@ def self_test() -> int:
             check(failed_end.returncode != 0 and "본문 끝을 못 찾음" in failed_end.stderr and not failed_end.stdout, "JS 본문 끝 찾기 실패")
             duplicates = run(duplicate, "--symbol", "same")
             check(duplicates.returncode != 0 and "1줄" in duplicates.stderr and "3줄" in duplicates.stderr, "중복 심볼 줄번호 안내")
+            markdown = root / "guide.md"
+            markdown.write_text(
+                "# Release 1.2\nIntro.\n## Details ##\n```text\n# Example only\n```\n# Next\nDone.\n",
+                encoding="utf-8",
+            )
+            md = run(markdown, "--json")
+            check(md.returncode == 0 and [(e["name"], e["line"]) for e in json.loads(md.stdout)]
+                  == [("Release 1.2", 1), ("Details", 3), ("Next", 7)], "Markdown 제목·줄번호")
+            md_outline = run(markdown)
+            check(md_outline.returncode == 0 and "   1  # Release 1.2" in md_outline.stdout
+                  and "Example only" not in md_outline.stdout, "Markdown 텍스트 목차")
+            md_body = run(markdown, "--symbol", "Release 1.2")
+            check(md_body.returncode == 0 and len(md_body.stdout.splitlines()) == 6
+                  and "## Details ##" in md_body.stdout and "# Next" not in md_body.stdout, "Markdown 부모 섹션")
+            details = run(markdown, "--symbol", "Details")
+            check(details.returncode == 0 and len(details.stdout.splitlines()) == 4
+                  and details.stdout.splitlines()[0] == "    3  ## Details ##", "Markdown 하위 섹션")
+            check(run(markdown, "--symbol", "Next").stdout.splitlines() == ["    7  # Next", "    8  Done."],
+                  "마지막 Markdown 섹션")
             unsupported = root / "note.txt"
             unsupported.write_text("text", encoding="utf-8")
             unsupported_result = run(unsupported)
@@ -431,7 +497,7 @@ def self_test() -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="코드 목차 또는 지정한 심볼의 본문을 읽는다")
-    parser.add_argument("path", nargs="?", help=".py, .js, .ts, .html 파일")
+    parser.add_argument("path", nargs="?", help=".py, .js, .ts, .html, .md 파일")
     parser.add_argument("--symbol", help="본문을 볼 함수·클래스 이름 (메서드는 클래스.메서드)")
     relations = parser.add_mutually_exclusive_group()
     relations.add_argument("--callers", metavar="NAME", help="이 이름을 호출하거나 참조하는 곳")
