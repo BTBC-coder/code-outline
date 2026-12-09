@@ -1,5 +1,7 @@
 # code-outline
 
+[![tests](https://github.com/BTBC-coder/code-outline/actions/workflows/test.yml/badge.svg)](https://github.com/BTBC-coder/code-outline/actions/workflows/test.yml)
+
 AI 코딩 도구(Claude Code·Codex 등)에 코드 파일을 **통째로 넘기지 않고**,
 목차와 필요한 함수 본문만 뽑아 넘겨 문맥(토큰)을 아끼는 작은 도구입니다.
 파이썬 표준 라이브러리만 씁니다.
